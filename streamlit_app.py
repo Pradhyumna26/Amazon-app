@@ -38,6 +38,9 @@ button[data-testid="stBaseButton-primary"]:hover,button[data-testid="stBaseButto
 .price{font-size:24px;font-weight:600;margin-top:2px}.sub{font-size:13px;color:#6b7280;margin-bottom:8px}
 .mrp{text-decoration:line-through}.off{color:#cc0c39;font-weight:600}
 .stTabs [aria-selected="true"]{color:#c7511f}
+[data-testid="stToastContainer"]{top:16px!important;bottom:auto!important;right:16px!important;left:auto!important;align-items:flex-end}
+[data-testid="stToast"]{background:#fff;border:1px solid #e5e7eb;border-left:4px solid #067d62;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.15);min-width:280px;max-width:380px}
+[data-testid="stToast"] *{color:#111}
 </style>""", unsafe_allow_html=True)
 
 CATEGORIES = {
@@ -102,7 +105,7 @@ PRODUCTS = [dict(id=i + 1, name=n, brand=b, cat=c, price=p, mrp=m, rating=r,
 BY_ID = {p["id"]: p for p in PRODUCTS}
 
 S = st.session_state
-for k, v in dict(page="home", q="", cat="", pid=1, cart={}, wish=[], orders=[], done=None).items():
+for k, v in dict(page="home", q="", cat="", pid=1, cart={}, wish=[], orders=[], done=None, toast=None).items():
     S.setdefault(k, v)
 
 
@@ -123,7 +126,10 @@ def go(page, **kw):
 def add(pid, qty=1, buy=False):
     S.done = None
     S.cart[pid] = min(S.cart.get(pid, 0) + qty, 10)
-    go("checkout" if buy else "cart")
+    if buy:
+        go("checkout")  # "Buy Now" goes straight to checkout
+    else:
+        S.toast = f"{BY_ID[pid]['name']} added to cart"  # stay on the same page, just notify
 
 
 def wish(pid):
@@ -257,6 +263,9 @@ def invoice_pdf(o):
 
 
 # ---------------- header ----------------
+if S.toast:
+    st.toast(S.toast, icon="✅")
+    S.toast = None
 st.markdown("<div class='topbar'><div class='logo'>shop<span>zon</span>.in</div><div class='tag'>📍 Deliver to India</div></div>", unsafe_allow_html=True)
 with st.form("search", border=False):
     c1, c2, c3 = st.columns([2, 7, 1])
