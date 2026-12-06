@@ -1,6 +1,7 @@
 """Shopzon: Amazon-style demo store in Streamlit. Run: streamlit run streamlit_app.py"""
+import base64
 import random
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import streamlit as st
 
 st.set_page_config(page_title="Shopzon", page_icon="🛒", layout="wide")
@@ -38,74 +39,172 @@ button[data-testid="stBaseButton-primary"]:hover,button[data-testid="stBaseButto
 .price{font-size:24px;font-weight:600;margin-top:2px}.sub{font-size:13px;color:#6b7280;margin-bottom:8px}
 .mrp{text-decoration:line-through}.off{color:#cc0c39;font-weight:600}
 .stTabs [aria-selected="true"]{color:#c7511f}
+.pimg{padding:0!important;overflow:hidden}
+.ptitle{font-size:24px;font-weight:600;line-height:1.3;margin-bottom:6px}
+.badge{display:inline-block;background:#067d62;color:#fff;font-size:12px;padding:2px 8px;border-radius:4px;margin:6px 0}
+.offer{border:1px solid #e5e7eb;border-radius:10px;padding:10px;font-size:12.5px;line-height:1.4;min-height:130px}
+.offer b{display:block;margin-bottom:4px;font-size:13.5px}
+.feat{text-align:center;font-size:12.5px;padding:8px 2px;color:#374151}
+.spec{width:100%;border-collapse:collapse;font-size:14px}
+.spec th{width:34%;text-align:left;background:#f9fafb;padding:8px 12px;border:1px solid #e5e7eb;font-weight:500}
+.spec td{padding:8px 12px;border:1px solid #e5e7eb}
+.bar{display:flex;gap:10px;align-items:center;font-size:13px;margin:5px 0}.bar span:first-child{width:48px}.bar span:last-child{width:36px;text-align:right}
+.bar i{flex:1;height:14px;background:#f1f3f4;border-radius:7px;overflow:hidden}.bar u{display:block;height:100%;background:#ff9900;text-decoration:none}
 [data-testid="stToastContainer"]{top:16px!important;bottom:auto!important;right:16px!important;left:auto!important;align-items:flex-end}
 [data-testid="stToast"]{background:#fff;border:1px solid #e5e7eb;border-left:4px solid #067d62;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.15);min-width:280px;max-width:380px}
 [data-testid="stToast"] *{color:#111}
+[class*="st-key-name_"] button{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;min-height:0!important;height:auto!important;justify-content:flex-start!important;text-align:left!important;border-radius:0!important}
+[class*="st-key-name_"] button p{color:#007185!important;font-size:14.5px;font-weight:500;line-height:1.35;white-space:normal;text-align:left}
+[class*="st-key-name_"] button:hover p{color:#c7511f!important;text-decoration:underline}
+.bank{display:flex;gap:10px;align-items:flex-start;border:1px solid #e5e7eb;border-radius:10px;padding:9px 12px;margin:6px 0;font-size:13px;line-height:1.4}
+.bank i{font-style:normal;background:#eef6ff;color:#0b5394;font-weight:700;border-radius:6px;padding:3px 8px;white-space:nowrap;font-size:12px}
+.emi{width:100%;border-collapse:collapse;font-size:13px}.emi th,.emi td{border:1px solid #e5e7eb;padding:6px 10px;text-align:left}.emi th{background:#f9fafb;font-weight:500}
+.deliv{font-size:14px;line-height:1.6}.deliv b.g{color:#067d62}
+.rev{border-top:1px solid #e5e7eb;padding:10px 0;font-size:14px}.rev .who{font-weight:600}.rev .vp{color:#c45500;font-size:12px}
 </style>""", unsafe_allow_html=True)
 
-CATEGORIES = {
-    "smartphones": ("Smartphones", "📱"), "earphones": ("Earphones & Headphones", "🎧"),
-    "tablets": ("Tablets", "📲"), "laptops": ("Laptops", "💻"),
-    "computers": ("Desktops & Monitors", "🖥️"), "tvs": ("Televisions", "📺"),
-    "watches": ("Smartwatches", "⌚"), "accessories": ("Accessories", "🔌"),
-    "cameras": ("Cameras", "📷"), "gaming": ("Gaming", "🎮"),
-}
-# (name, brand, category, price INR, mrp INR, rating): SAMPLE data, edit freely
+CATEGORIES = {"smartphones": ("Smartphones", "📱"), "tablets": ("Tablets", "📲"),
+              "laptops": ("Laptops", "💻"), "watches": ("Smartwatches", "⌚")}
+KIND = {"smartphones": "phone", "tablets": "tablet", "laptops": "laptop", "watches": "watch"}
+# name, brand, category, price (INR), MRP, rating, ratings count, colours, highlights, specs, warranty.  SAMPLE data: edit freely
 RAW = [
-    ("Samsung Galaxy S24 Ultra 5G (12GB/256GB)", "Samsung", "smartphones", 109999, 134999, 4.5),
-    ("Samsung Galaxy S24 5G (8GB/128GB)", "Samsung", "smartphones", 62999, 79999, 4.4),
-    ("Samsung Galaxy S23 FE 5G (8GB/128GB)", "Samsung", "smartphones", 32999, 59999, 4.3),
-    ("Samsung Galaxy A55 5G (8GB/128GB)", "Samsung", "smartphones", 36999, 42999, 4.2),
-    ("Samsung Galaxy M35 5G (6GB/128GB)", "Samsung", "smartphones", 16999, 24999, 4.1),
-    ("Apple iPhone 15 (128GB)", "Apple", "smartphones", 66900, 79900, 4.6),
-    ("Apple iPhone 15 Pro Max (256GB)", "Apple", "smartphones", 148900, 159900, 4.6),
-    ("OnePlus 12 5G (12GB/256GB)", "OnePlus", "smartphones", 61999, 69999, 4.4),
-    ("OnePlus Nord CE4 (8GB/128GB)", "OnePlus", "smartphones", 22999, 26999, 4.2),
-    ("Google Pixel 8a (8GB/128GB)", "Google", "smartphones", 52999, 52999, 4.3),
-    ("Redmi Note 13 Pro+ 5G (8GB/256GB)", "Xiaomi", "smartphones", 27999, 33999, 4.2),
-    ("realme Narzo 70 Pro 5G (8GB/128GB)", "realme", "smartphones", 17999, 21999, 4.1),
-    ("Apple AirPods Pro (2nd Gen) USB-C", "Apple", "earphones", 21900, 26900, 4.5),
-    ("Samsung Galaxy Buds2 Pro", "Samsung", "earphones", 8999, 17999, 4.2),
-    ("Sony WH-1000XM5 Wireless Headphones", "Sony", "earphones", 26990, 34990, 4.4),
-    ("boAt Airdopes 141 TWS Earbuds", "boAt", "earphones", 1099, 4490, 4.0),
-    ("OnePlus Nord Buds 2r", "OnePlus", "earphones", 1699, 2299, 4.1),
-    ("JBL Tune 760NC Wireless Headphones", "JBL", "earphones", 4999, 8999, 4.2),
-    ("Apple iPad (10th Gen) 64GB Wi-Fi", "Apple", "tablets", 33900, 39900, 4.6),
-    ("Samsung Galaxy Tab S9 FE 128GB", "Samsung", "tablets", 29999, 44999, 4.3),
-    ("Samsung Galaxy Tab A9+ 5G", "Samsung", "tablets", 16999, 24999, 4.1),
-    ("Lenovo Tab M10 (3rd Gen)", "Lenovo", "tablets", 13999, 22000, 4.0),
-    ("Apple MacBook Air M2 (8GB/256GB)", "Apple", "laptops", 89900, 114900, 4.7),
-    ("HP Pavilion 15 Intel Core i5 13th Gen", "HP", "laptops", 59990, 78000, 4.2),
-    ("Dell Inspiron 15 Intel Core i5 16GB", "Dell", "laptops", 54990, 71000, 4.1),
-    ("ASUS Vivobook 15 Ryzen 5 16GB", "ASUS", "laptops", 42990, 61990, 4.2),
-    ("Lenovo IdeaPad Slim 3 Core i3", "Lenovo", "laptops", 33990, 52990, 4.0),
-    ("ASUS TUF Gaming F15 RTX 4050", "ASUS", "laptops", 74990, 99990, 4.3),
-    ("Apple iMac 24-inch M3", "Apple", "computers", 134900, 134900, 4.6),
-    ("Dell 24 Monitor FHD 75Hz", "Dell", "computers", 8499, 12999, 4.3),
-    ("LG UltraGear 27 inch QHD 165Hz Monitor", "LG", "computers", 21999, 34999, 4.4),
-    ("HP All-in-One Desktop Core i5", "HP", "computers", 64990, 82000, 4.1),
-    ("Samsung 43 inch Crystal 4K Smart TV", "Samsung", "tvs", 29990, 49900, 4.2),
-    ("Sony Bravia 55 inch 4K Google TV", "Sony", "tvs", 68990, 89900, 4.5),
-    ("LG 43 inch 4K UHD Smart TV", "LG", "tvs", 28990, 52990, 4.3),
-    ("Apple Watch Series 9 (GPS, 45mm)", "Apple", "watches", 41900, 44900, 4.6),
-    ("Samsung Galaxy Watch6 (44mm)", "Samsung", "watches", 22999, 36999, 4.2),
-    ("Noise ColorFit Pro 5 Smartwatch", "Noise", "watches", 3999, 8999, 4.0),
-    ("Anker 20W USB-C Fast Charger", "Anker", "accessories", 1299, 1999, 4.4),
-    ("Samsung 25W Super Fast Charger", "Samsung", "accessories", 1299, 1999, 4.3),
-    ("Logitech MX Master 3S Mouse", "Logitech", "accessories", 8995, 10995, 4.6),
-    ("Samsung T7 1TB Portable SSD", "Samsung", "accessories", 8499, 14999, 4.5),
-    ("Canon EOS R50 Mirrorless Camera", "Canon", "cameras", 68995, 79995, 4.5),
-    ("GoPro HERO12 Black", "GoPro", "cameras", 34990, 44990, 4.4),
-    ("Sony PlayStation 5 Slim", "Sony", "gaming", 49990, 54990, 4.7),
-    ("Xbox Series S 512GB", "Microsoft", "gaming", 29990, 34990, 4.5),
+    ("Apple iPhone 15 (128 GB)", "Apple", "smartphones", 66900, 79900, 4.6, 12480,
+     [("Black", "#2b2b2e"), ("Blue", "#b9cfe3"), ("Pink", "#f1d4d8"), ("Yellow", "#efe3a9")],
+     ["6.1-inch Super Retina XDR display with Dynamic Island", "48 MP Main camera with 2x Telephoto", "A16 Bionic chip for fast, smooth performance", "USB-C connector and all-day battery life"],
+     [("Display", "6.1-inch Super Retina XDR OLED"), ("Processor", "A16 Bionic"), ("RAM / Storage", "6 GB / 128 GB"), ("Rear camera", "48 MP + 12 MP"),
+      ("Front camera", "12 MP TrueDepth"), ("Battery", "Up to 20 hrs video playback"), ("OS", "iOS 17"), ("Connectivity", "5G, Wi-Fi 6, Bluetooth 5.3")], "1 year warranty"),
+    ("Apple iPhone 15 Pro Max (256 GB)", "Apple", "smartphones", 148900, 159900, 4.6, 6120,
+     [("Natural Titanium", "#a9a49c"), ("Blue Titanium", "#3b4655"), ("White Titanium", "#e5e4df"), ("Black Titanium", "#2f3033")],
+     ["Titanium design, the lightest Pro Max yet", "48 MP Main camera with 5x Telephoto", "A17 Pro chip with a 6-core GPU", "Action button and USB-C with USB 3 speeds"],
+     [("Display", "6.7-inch Super Retina XDR OLED, 120 Hz"), ("Processor", "A17 Pro"), ("RAM / Storage", "8 GB / 256 GB"), ("Rear camera", "48 MP + 12 MP + 12 MP"),
+      ("Front camera", "12 MP TrueDepth"), ("Battery", "Up to 29 hrs video playback"), ("OS", "iOS 17"), ("Connectivity", "5G, Wi-Fi 6E, Bluetooth 5.3")], "1 year warranty"),
+    ("Samsung Galaxy M35 5G (6 GB / 128 GB)", "Samsung", "smartphones", 16999, 24999, 4.1, 8934,
+     [("Moonlight Blue", "#5b7fa8"), ("Daybreak Blue", "#9bb8d6"), ("Thunder Grey", "#55585d")],
+     ["6.6-inch FHD+ Super AMOLED, 120 Hz display", "50 MP triple camera with OIS", "6000 mAh battery with 25W fast charging", "4 generations of OS upgrades"],
+     [("Display", "6.6-inch Super AMOLED, 120 Hz"), ("Processor", "Exynos 1380"), ("RAM / Storage", "6 GB / 128 GB"), ("Rear camera", "50 MP + 8 MP + 2 MP"),
+      ("Front camera", "13 MP"), ("Battery", "6000 mAh, 25W charging"), ("OS", "Android 14, One UI 6.1"), ("Connectivity", "5G, Wi-Fi 5, Bluetooth 5.3")], "1 year warranty"),
+    ("Redmi Note 13 Pro+ 5G (8 GB / 256 GB)", "Xiaomi", "smartphones", 27999, 33999, 4.2, 21540,
+     [("Fusion Purple", "#8e72b4"), ("Fusion Black", "#25262a"), ("Fusion White", "#ececec")],
+     ["200 MP OIS camera for sharp low-light photos", "6.67-inch 1.5K curved AMOLED, 120 Hz", "120W HyperCharge: 0 to 100% in about 19 minutes", "IP68 dust and water resistance"],
+     [("Display", "6.67-inch 1.5K AMOLED, 120 Hz"), ("Processor", "MediaTek Dimensity 7200 Ultra"), ("RAM / Storage", "8 GB / 256 GB"), ("Rear camera", "200 MP + 8 MP + 2 MP"),
+      ("Front camera", "16 MP"), ("Battery", "5000 mAh, 120W charging"), ("OS", "Android 13, HyperOS"), ("Connectivity", "5G, Wi-Fi 6, Bluetooth 5.2")], "1 year warranty"),
+    ("Apple iPad (10th Generation) 64 GB Wi-Fi", "Apple", "tablets", 33900, 39900, 4.6, 5210,
+     [("Blue", "#8fb3d9"), ("Pink", "#f0b9c8"), ("Yellow", "#f2dc8a"), ("Silver", "#d9dadb")],
+     ["10.9-inch Liquid Retina display", "A14 Bionic chip with 6-core CPU", "12 MP Ultra Wide front camera in landscape", "USB-C, Wi-Fi 6 and all-day battery life"],
+     [("Display", "10.9-inch Liquid Retina, 2360 x 1640"), ("Processor", "A14 Bionic"), ("Storage", "64 GB"), ("Rear camera", "12 MP"),
+      ("Front camera", "12 MP Ultra Wide"), ("Battery", "Up to 10 hrs"), ("OS", "iPadOS 17"), ("Connectivity", "Wi-Fi 6, Bluetooth 5.2")], "1 year warranty"),
+    ("Samsung Galaxy Tab S9 FE (6 GB / 128 GB)", "Samsung", "tablets", 29999, 44999, 4.3, 2870,
+     [("Gray", "#7b7f86"), ("Mint", "#b5d8c8"), ("Lavender", "#cdbfe3")],
+     ["10.9-inch display with 90 Hz refresh rate", "S Pen included in the box", "IP68 water and dust resistant", "8000 mAh battery with 45W fast charging"],
+     [("Display", "10.9-inch TFT, 2304 x 1440, 90 Hz"), ("Processor", "Exynos 1380"), ("RAM / Storage", "6 GB / 128 GB"), ("Rear camera", "8 MP"),
+      ("Front camera", "12 MP Ultra Wide"), ("Battery", "8000 mAh, 45W charging"), ("OS", "Android 13, One UI 5.1"), ("Connectivity", "Wi-Fi 6, Bluetooth 5.3")], "1 year warranty"),
+    ("Apple MacBook Air 13-inch M2 (8 GB / 256 GB)", "Apple", "laptops", 89900, 114900, 4.7, 3945,
+     [("Midnight", "#2e3642"), ("Starlight", "#e8e1d3"), ("Space Grey", "#7d7e80"), ("Silver", "#d9dadb")],
+     ["13.6-inch Liquid Retina display with 500 nits brightness", "Apple M2 chip with 8-core CPU and 8-core GPU", "Up to 18 hours of battery life, fanless silent design", "1080p FaceTime HD camera, MagSafe charging"],
+     [("Display", "13.6-inch Liquid Retina, 2560 x 1664"), ("Processor", "Apple M2, 8-core"), ("Memory", "8 GB unified"), ("Storage", "256 GB SSD"),
+      ("Weight", "1.24 kg"), ("Battery", "Up to 18 hrs"), ("OS", "macOS"), ("Ports", "2 x Thunderbolt, MagSafe 3, headphone jack")], "1 year warranty"),
+    ("ASUS Vivobook 15 (Ryzen 5 7520U, 16 GB / 512 GB)", "ASUS", "laptops", 42990, 61990, 4.2, 1760,
+     [("Quiet Blue", "#4a5d7e"), ("Cool Silver", "#c9ccd1")],
+     ["15.6-inch FHD anti-glare display", "AMD Ryzen 5 7520U with 16 GB LPDDR5 RAM", "512 GB NVMe SSD for fast boot and loading", "Windows 11 Home with Microsoft Office Home 2021"],
+     [("Display", "15.6-inch FHD, 1920 x 1080"), ("Processor", "AMD Ryzen 5 7520U"), ("Memory", "16 GB LPDDR5"), ("Storage", "512 GB SSD"),
+      ("Weight", "1.7 kg"), ("Battery", "42 Wh, up to 8 hrs"), ("OS", "Windows 11 Home"), ("Ports", "USB-C, 2 x USB-A, HDMI, headphone jack")], "1 year warranty"),
+    ("Apple Watch Series 9 (GPS, 45 mm)", "Apple", "watches", 41900, 44900, 4.6, 4120,
+     [("Midnight", "#26292e"), ("Starlight", "#e9e2d2"), ("Pink", "#e8c4c8"), ("Red", "#b3202a")],
+     ["Always-On Retina display up to 2000 nits bright", "S9 chip with Double Tap gesture", "ECG, temperature sensing and Crash Detection", "Water resistant up to 50 metres"],
+     [("Display", "45 mm Always-On Retina LTPO OLED"), ("Chip", "S9 SiP"), ("Case", "Aluminium"), ("Sensors", "ECG, heart rate, temperature, accelerometer"),
+      ("Battery", "Up to 18 hrs"), ("Water resistance", "50 metres"), ("Compatibility", "iPhone XS or later"), ("Connectivity", "Bluetooth 5.3, Wi-Fi")], "1 year warranty"),
+    ("Samsung Galaxy Watch6 (44 mm, Bluetooth)", "Samsung", "watches", 22999, 36999, 4.2, 2330,
+     [("Graphite", "#3c3e42"), ("Silver", "#cfd1d4"), ("Gold", "#d9c19a")],
+     ["1.5-inch Super AMOLED display with sapphire crystal glass", "Body composition, ECG and sleep coaching", "Up to 40 hours of battery life", "Works with Android phones"],
+     [("Display", "1.5-inch Super AMOLED"), ("Chip", "Exynos W930"), ("Memory", "2 GB RAM / 16 GB storage"), ("Sensors", "BioActive: heart rate, ECG, BIA"),
+      ("Battery", "425 mAh, up to 40 hrs"), ("Water resistance", "5 ATM + IP68"), ("Compatibility", "Android 10 or later"), ("Connectivity", "Bluetooth 5.3, Wi-Fi")], "1 year warranty"),
 ]
-PRODUCTS = [dict(id=i + 1, name=n, brand=b, cat=c, price=p, mrp=m, rating=r,
-                 icon=CATEGORIES[c][1], off=round((1 - p / m) * 100))
-            for i, (n, b, c, p, m, r) in enumerate(RAW)]
+PRODUCTS = [dict(id=i + 1, name=n, brand=b, cat=c, price=p, mrp=m, rating=r, reviews=rv, colors=cl, bullets=hl, specs=sp, warranty=w,
+                 kind=KIND[c], icon=CATEGORIES[c][1], off=round((1 - p / m) * 100))
+            for i, (n, b, c, p, m, r, rv, cl, hl, sp, w) in enumerate(RAW)]
 BY_ID = {p["id"]: p for p in PRODUCTS}
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def eta(days):
+    d = datetime.now(IST) + timedelta(days=days)
+    return f"{d:%A}, {d.day} {d:%B}"
+
+
+def offers(p):
+    pr = p["price"]
+    return [("Bank Offer", f"Flat 10% instant discount up to {inr(min(1500, pr // 10))} on select credit cards. Min. purchase {inr(5000)}."),
+            ("No Cost EMI", f"No Cost EMI from {inr(pr // 6)}/month for 6 months on select cards."),
+            ("Cashback", f"Get {inr(min(500, pr // 50))} cashback on your first UPI payment."),
+            ("Exchange", f"Up to {inr(min(30000, pr * 35 // 100))} off on exchange of your old device.")]
+
+
+def bank_offers(p):
+    pr = p["price"]
+    return [("HDFC Bank", f"10% instant discount up to {inr(min(2000, pr // 10))} on HDFC Bank Credit Card and EMI transactions. Min. order value {inr(10000)}."),
+            ("ICICI Bank", f"5% cashback up to {inr(min(1000, pr // 20))} on ICICI Bank Credit Cards (non-EMI). Valid once per card."),
+            ("SBI Card", f"7.5% instant discount up to {inr(min(1500, pr * 3 // 40))} on SBI Credit Card EMI. Min. order value {inr(15000)}."),
+            ("Axis Bank", f"Flat {inr(min(750, pr // 40))} off on Axis Bank Debit and Credit Cards. Min. order value {inr(5000)}."),
+            ("Partner offer", "Get GST invoice and save up to 28% on business purchases.")]
+
+
+def emi_rows(p):
+    pr = p["price"]
+    return [(f"{m} months", inr(pr // m), "No Cost EMI" if m <= 6 else f"{inr(round(pr * (1 + 0.145 * m / 12)) // m)} (14.5% p.a.)") for m in (3, 6, 9, 12)]
+
+
+def delivery_days(pin):
+    """Sample logic: PINs starting with 5 (Andhra/Telangana) get faster delivery."""
+    if len(pin) == 6 and pin.isdigit():
+        return 2 if pin[0] == "5" else 3 + int(pin[0]) % 3
+    return 3
+
+
+def sample_reviews(p):
+    rnd = random.Random(p["id"])
+    pool = [("Ravi K.", 5, "Worth every rupee", "Excellent build quality and the performance is smooth. Delivery was on time."),
+            ("Sneha M.", 4, "Very good, minor issues", "Display and camera are great. Battery could be a little better but overall happy."),
+            ("Arjun P.", 5, "Value for money", "Packaging was perfect and the product matches the description exactly."),
+            ("Divya S.", 4, "Good purchase", "Using it for a few weeks now. Fast, reliable and looks premium."),
+            ("Imran A.", 5, "Highly recommended", "Bought during the sale with the bank offer. Great deal, genuine product.")]
+    return rnd.sample(pool, 3)
+
+
+def art(kind, view, c):
+    """Draws a simple device illustration as SVG. view 0 = front, 1 = back, 2 = both."""
+    R = lambda x, y, w, h, r, f, s="none": f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{f}" stroke="{s}"/>'
+    C = lambda x, y, r, f: f'<circle cx="{x}" cy="{y}" r="{r}" fill="{f}"/>'
+    D, G = "#1f2328", "url(#g)"
+
+    def dev(back):
+        if kind in ("phone", "tablet"):
+            w, h = (130, 270) if kind == "phone" else (250, 330)
+            x, y = 200 - w // 2, 200 - h // 2
+            if not back:
+                return R(x, y, w, h, 22, D) + R(x + 8, y + 8, w - 16, h - 16, 16, G) + (C(200, y + 18, 4, "#000") if kind == "phone" else "")
+            cam = (C(x + 30, y + 32, 14, D) + C(x + 30, y + 68, 14, D) + C(x + 66, y + 50, 14, D)) if kind == "phone" else (C(x + 30, y + 30, 14, D) + C(x + 30, y + 66, 14, D))
+            return R(x, y, w, h, 22, c, "#0002") + cam + C(200, y + h // 2, 12, "#ffffff66")
+        if kind == "laptop":
+            if not back:
+                return R(70, 90, 260, 170, 12, D) + R(80, 100, 240, 150, 6, G) + f'<path d="M40 262H360L345 292H55Z" fill="{c}" stroke="#0002"/>' + R(170, 262, 60, 6, 3, "#0003")
+            return R(60, 120, 280, 160, 12, c, "#0002") + C(200, 200, 14, "#ffffff66") + R(50, 280, 300, 8, 4, "#9ca3af")
+        strap = R(165, 30, 70, 340, 30, c, "#0002")
+        if not back:
+            return strap + R(130, 130, 140, 140, 36, D) + R(140, 140, 120, 120, 28, G) + '<text x="200" y="212" text-anchor="middle" fill="#fff" font-size="30" font-family="Arial">10:09</text>'
+        return strap + R(130, 130, 140, 140, 36, "#d1d5db") + C(200, 200, 42, "#6b7280") + C(200, 200, 22, "#374151")
+
+    body = dev(view == 1) if view < 2 else f'<g transform="translate(0,80) scale(.6)">{dev(False)}</g><g transform="translate(160,80) scale(.6)">{dev(True)}</g>'
+    defs = '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e3a8a"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs>'
+    return f'<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="400" fill="#f9fafb"/>{defs}{body}</svg>'
+
+
+def pic(kind, view, c, h=170):
+    b = base64.b64encode(art(kind, view, c).encode()).decode()
+    return f'<img src="data:image/svg+xml;base64,{b}" style="width:100%;height:{h}px;object-fit:contain;display:block;border-radius:10px;background:#f9fafb">'
+
 
 S = st.session_state
-for k, v in dict(page="home", q="", cat="", pid=1, cart={}, wish=[], orders=[], done=None, toast=None).items():
+for k, v in dict(page="home", q="", cat="", pid=1, cart={}, wish=[], orders=[], done=None, toast=None, view=0).items():
     S.setdefault(k, v)
 
 
@@ -139,16 +238,20 @@ def wish(pid):
 
 
 def card(p, ctx):
-    with st.container(key="card_" + "".join(c for c in ctx if c.isalnum()) + str(p["id"])):
+    safe = "".join(c for c in ctx if c.isalnum())
+    with st.container(key="card_" + safe + str(p["id"])):
         full = int(p["rating"])
+        st.markdown(f"<div class='pimg'>{pic(p['kind'], 0, p['colors'][0][1], 170)}</div>", unsafe_allow_html=True)
+        # clicking the model name opens the product page (like Amazon)
+        st.button(p["name"], key=f"name_{safe}_{p['id']}", on_click=go, args=("product",), kwargs=dict(pid=p["id"], view=0))
         st.markdown(
-            f"<div class='pimg'>{p['icon']}</div><div class='pname'>{p['name']}</div>"
-            f"<div class='stars'>{'★' * full}<span>{'★' * (5 - full)}</span> <b>{p['rating']}</b></div>"
-            f"<div class='price'>{inr(p['price'])}</div><div class='sub'><span class='mrp'>{inr(p['mrp'])}</span>"
-            + (f" <span class='off'>{p['off']}% off</span>" if p["off"] else "") + "</div>", unsafe_allow_html=True)
+            f"<div class='stars'>{'★' * full}<span>{'★' * (5 - full)}</span> <b>{p['rating']}</b> <span style='color:#6b7280'>({p['reviews']:,})</span></div>"
+            f"<div class='price'>{inr(p['price'])}</div><div class='sub'>M.R.P.: <span class='mrp'>{inr(p['mrp'])}</span>"
+            + (f" <span class='off'>({p['off']}% off)</span>" if p["off"] else "") + "</div>"
+            + f"<div class='sub'>FREE delivery <b>{eta(3)}</b></div>", unsafe_allow_html=True)
         a, b = st.columns(2)
-        a.button("View", key=f"v{ctx}{p['id']}", on_click=go, args=("product",), kwargs=dict(pid=p["id"]), use_container_width=True)
-        b.button("Add", key=f"a{ctx}{p['id']}", on_click=add, args=(p["id"],), use_container_width=True)
+        a.button("View", key=f"v{safe}{p['id']}", on_click=go, args=("product",), kwargs=dict(pid=p["id"], view=0), use_container_width=True)
+        b.button("Add", key=f"a{safe}{p['id']}", on_click=add, args=(p["id"],), use_container_width=True)
 
 
 def grid(items, ctx, n=4):
@@ -270,7 +373,7 @@ st.markdown("<div class='topbar'><div class='logo'>shop<span>zon</span>.in</div>
 with st.form("search", border=False):
     c1, c2, c3 = st.columns([2, 7, 1])
     cat = c1.selectbox("Category", [""] + list(CATEGORIES), format_func=lambda k: CATEGORIES[k][0] if k else "All", label_visibility="collapsed")
-    q = c2.text_input("Search", placeholder="Search Samsung S24 Ultra, iPhone, laptops...", label_visibility="collapsed")
+    q = c2.text_input("Search", placeholder="Search iPhone 15, MacBook, Galaxy Watch...", label_visibility="collapsed")
     if c3.form_submit_button("🔍 Search"):
         go("search", q=q, cat=cat)
         st.rerun()
@@ -289,11 +392,9 @@ st.divider()
 # ---------------- pages ----------------
 pg = S.page
 if pg == "home":
-    st.markdown("<div class='hero'><div class='ht'>Everything electronic, one search away</div><div class='hp'>Phones, laptops, earphones, tablets, TVs and more.</div></div>", unsafe_allow_html=True)
-    st.subheader("Today's deals")
-    grid(sorted(PRODUCTS, key=lambda p: -p["off"])[:8], "h1")
-    st.subheader("Best sellers")
-    grid(sorted(PRODUCTS, key=lambda p: -p["rating"])[:8], "h2")
+    st.markdown("<div class='hero'><div class='ht'>Everything electronic, one search away</div><div class='hp'>Phones, tablets, laptops and smartwatches.</div></div>", unsafe_allow_html=True)
+    st.subheader("Featured products")
+    grid(PRODUCTS, "h1", 5)
 elif pg == "search":
     title = f'Results for "{S.q}"' if S.q else (CATEGORIES[S.cat][0] if S.cat else "All products")
     listing(search(S.q, S.cat), title)
@@ -303,21 +404,76 @@ elif pg == "best":
     listing(sorted(PRODUCTS, key=lambda p: -p["rating"]), "Best Sellers")
 elif pg == "product":
     p = BY_ID[S.pid]
-    a, b, c = st.columns([1, 2, 1])
-    a.markdown(f"<div style='font-size:130px;text-align:center'>{p['icon']}</div>", unsafe_allow_html=True)
-    b.header(p["name"])
-    b.caption(f"{'★' * int(p['rating'])} {p['rating']} · Brand: {p['brand']} · {CATEGORIES[p['cat']][0]}")
-    b.markdown(f"## {inr(p['price'])}")
-    b.caption(f"M.R.P. ~~{inr(p['mrp'])}~~ · {p['off']}% off")
-    with c.container(key="buybox"):
-        st.markdown(f"### {inr(p['price'])}")
-        st.success("In stock · FREE delivery")
-        qty = st.selectbox("Qty", range(1, 11), key="qty")
+    cname = S.get(f"col{p['id']}", p["colors"][0][0])
+    chex = dict(p["colors"]).get(cname, p["colors"][0][1])
+    cl, cm, cr = st.columns([4, 5, 3], gap="large")
+    with cl:
+        tcol, mcol = st.columns([1, 5])
+        with tcol:  # 3 clickable thumbnails, like the Amazon image strip
+            for i in range(3):
+                bd = "2px solid #ff9900" if S.view == i else "1px solid #e5e7eb"
+                st.markdown(f"<div style='border:{bd};border-radius:8px;overflow:hidden'>{pic(p['kind'], i, chex, 56)}</div>", unsafe_allow_html=True)
+                st.button(str(i + 1), key=f"th{i}", on_click=lambda i=i: S.update(view=i), use_container_width=True)
+        with mcol:
+            st.markdown(pic(p["kind"], S.view, chex, 420), unsafe_allow_html=True)
+            st.caption(["Front view", "Back view", "Front and back"][S.view] + " · pick a colour to update the pictures")
+    with cm:
+        full = int(p["rating"])
+        st.markdown(f"<div class='ptitle'>{p['name']}</div>"
+                    f"<div class='stars'>{'★' * full}<span>{'★' * (5 - full)}</span> <b>{p['rating']}</b> · {p['reviews']:,} ratings · Brand: <b>{p['brand']}</b></div>"
+                    + ("<div class='badge'>Best Seller</div>" if p["rating"] >= 4.5 else "")
+                    + f"<hr><div><span class='off'>-{p['off']}%</span> <span class='price' style='font-size:30px'>{inr(p['price'])}</span></div>"
+                    f"<div class='sub'>M.R.P.: <span class='mrp'>{inr(p['mrp'])}</span> · Inclusive of all taxes</div>", unsafe_allow_html=True)
+        st.markdown("**Offers** <span class='sub'>(sample offers for this demo)</span>", unsafe_allow_html=True)
+        for col, (t, x) in zip(st.columns(4), offers(p)):
+            col.markdown(f"<div class='offer'><b>{t}</b>{x}</div>", unsafe_allow_html=True)
+        for col, t in zip(st.columns(4), ["🚚 Free delivery", "↩️ 7-day replacement", f"🛡️ {p['warranty']}", "💵 Pay on delivery"]):
+            col.markdown(f"<div class='feat'>{t}</div>", unsafe_allow_html=True)
+        st.markdown("**Credit card & bank offers**")
+        st.markdown("".join(f"<div class='bank'><i>{b_}</i><span>{t_}</span></div>" for b_, t_ in bank_offers(p)), unsafe_allow_html=True)
+        with st.expander("EMI options"):
+            st.markdown("<table class='emi'><tr><th>Tenure</th><th>Monthly instalment</th><th>Interest</th></tr>"
+                        + "".join(f"<tr><td>{a_}</td><td>{b_}</td><td>{c_}</td></tr>" for a_, b_, c_ in emi_rows(p)) + "</table>", unsafe_allow_html=True)
+        st.radio("Colour", [n for n, _ in p["colors"]], key=f"col{p['id']}", horizontal=True)
+        st.markdown("**About this item**\n" + "\n".join(f"- {b}" for b in p["bullets"]))
+    with cr.container(key="buybox"):
+        n = datetime.now(IST); left = 1439 - (n.hour * 60 + n.minute)
+        dd = delivery_days(S.get("pin", ""))
+        st.markdown(f"<div class='price'>{inr(p['price'])}</div><div class='sub'><span class='mrp'>{inr(p['mrp'])}</span></div>"
+                    f"<div style='font-size:14px;line-height:1.5'><b>FREE delivery</b> <b>{eta(dd)}</b>.<br>Fastest delivery <b>{eta(max(1, dd - 1))}</b>. "
+                    f"Order within <span style='color:#067d62'>{left // 60} hrs {left % 60} mins</span>.</div>", unsafe_allow_html=True)
+        pin = st.text_input("Delivery PIN code", key="pin", placeholder="e.g. 520001")
+        st.caption(f"📍 Delivering to {pin}: estimated by {eta(dd)}" if len(pin) == 6 and pin.isdigit() else "Enter your PIN code to confirm delivery date")
+        st.markdown("<span style='color:#067d62;font-size:18px'>In stock</span>", unsafe_allow_html=True)
+        qty = st.selectbox("Quantity", range(1, 11), key="qty")
         st.button("Add to Cart", on_click=add, args=(p["id"], qty), use_container_width=True)
         st.button("Buy Now", type="primary", on_click=add, args=(p["id"], qty, True), use_container_width=True)
         st.button("♡ Add to Wish List", on_click=wish, args=(p["id"],), use_container_width=True)
-    st.subheader("Related items")
-    grid([x for x in PRODUCTS if x["cat"] == p["cat"] and x["id"] != p["id"]][:4], "rel")
+        st.caption("Ships from and sold by Shopzon Retail · Secure transaction")
+    st.divider()
+    a, b = st.columns([3, 2], gap="large")
+    with a:
+        st.subheader("Product information")
+        rows = p["specs"] + [("Brand", p["brand"]), ("Warranty", p["warranty"])]
+        st.markdown("<table class='spec'>" + "".join(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in rows) + "</table>", unsafe_allow_html=True)
+    with b:
+        st.subheader("Customer reviews")
+        r = p["rating"]; d5 = min(78, int(40 + (r - 3.5) * 35)); d4 = max(12, int(34 - (r - 3.5) * 20))
+        dist = [d5, d4, 6, 3, 100 - d5 - d4 - 9]
+        st.markdown(f"<div class='price'>{r} out of 5</div><div class='sub'>{p['reviews']:,} global ratings</div>"
+                    + "".join(f"<div class='bar'><span>{5 - i} star</span><i><u style='width:{v}%'></u></i><span>{v}%</span></div>" for i, v in enumerate(dist)), unsafe_allow_html=True)
+    d1, d2 = st.columns(2, gap="large")
+    with d1:
+        st.subheader("Delivery & returns")
+        st.markdown(f"<div class='deliv'>🚚 <b class='g'>FREE delivery</b> by <b>{eta(dd)}</b><br>⚡ Fastest delivery by <b>{eta(max(1, dd - 1))}</b><br>"
+                    f"↩️ 7-day replacement if the item is defective<br>🛡️ {p['warranty']} by the manufacturer<br>💵 Pay on Delivery available<br>"
+                    "🔒 Secure transaction · Ships from and sold by Shopzon Retail</div>", unsafe_allow_html=True)
+    with d2:
+        st.subheader("Top reviews")
+        st.markdown("".join(f"<div class='rev'><div class='who'>{w_}</div><div class='stars'>{'★' * r_}<span>{'★' * (5 - r_)}</span> <b>{t_}</b></div>"
+                            f"<div class='vp'>Verified Purchase</div>{x_}</div>" for w_, r_, t_, x_ in sample_reviews(p)), unsafe_allow_html=True)
+    st.subheader("Customers also viewed")
+    grid(sorted([x for x in PRODUCTS if x["id"] != p["id"]], key=lambda x: x["cat"] != p["cat"])[:4], "rel")
 elif pg == "cart":
     st.subheader("Shopping Cart")
     if not S.cart:
