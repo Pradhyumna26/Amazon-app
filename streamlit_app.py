@@ -1,7 +1,6 @@
 """Shopzon: Amazon-style demo store in Streamlit. Run: streamlit run streamlit_app.py"""
 import random
 from datetime import datetime
-from fpdf import FPDF
 import streamlit as st
 
 st.set_page_config(page_title="Shopzon", page_icon="🛒", layout="wide")
@@ -182,40 +181,79 @@ def search(q, cat=""):
 
 
 def invoice_pdf(o):
-    """One-page PDF invoice for an order dict; returns bytes."""
-    t = lambda x: str(x).encode("latin-1", "replace").decode("latin-1")  # core PDF fonts are Latin-1 only
+    """Builds a one-page PDF invoice with plain Python (no extra packages). Returns bytes."""
+    widths = {**dict.fromkeys("0123456789", .556), " ": .278, ",": .278, ".": .278, "-": .333}
+    lat = lambda s: str(s).encode("latin-1", "replace").decode("latin-1")
     money = lambda v: "Rs. " + inr(v)[1:]
-    pdf = FPDF()
-    pdf.add_page()
-    pdf.set_auto_page_break(True, 20)
-    pdf.set_fill_color(19, 25, 33); pdf.rect(0, 0, 210, 30, "F")
-    pdf.set_text_color(255, 255, 255); pdf.set_font("Helvetica", "B", 24); pdf.set_xy(12, 8); pdf.cell(100, 12, "shopzon.in")
-    pdf.set_font("Helvetica", "B", 15); pdf.set_xy(98, 9); pdf.cell(100, 12, "INVOICE", align="R")
-    pdf.set_text_color(15, 17, 17)
-    pdf.set_xy(12, 38); pdf.set_font("Helvetica", "B", 10); pdf.cell(95, 6, "Billed to / Ship to")
-    pdf.set_xy(112, 38); pdf.cell(86, 6, "Invoice details")
-    pdf.set_font("Helvetica", "", 10)
-    pdf.set_xy(12, 45); pdf.multi_cell(95, 5.5, t(f"{o['name']}\n{o['addr']}\n{o['city']} - {o['pin']}"))
-    pdf.set_xy(112, 45); pdf.multi_cell(86, 5.5, t(f"Invoice no: {o['id']}\nDate: {o['date']}\nPayment: {o['pay']}\nStatus: Order confirmed"))
-    pdf.set_y(72)
-    cols = [(10, "#", "C"), (95, "Item", "L"), (15, "Qty", "C"), (35, "Unit price", "R"), (35, "Amount", "R")]
-    pdf.set_fill_color(35, 47, 62); pdf.set_text_color(255, 255, 255); pdf.set_font("Helvetica", "B", 10)
-    for w, h, a in cols:
-        pdf.cell(w, 8, h, align=a, fill=True)
-    pdf.ln(); pdf.set_text_color(15, 17, 17); pdf.set_font("Helvetica", "", 9.5)
+    pages = [[]]
+    col = lambda c: " ".join(f"{x / 255:.3f}" for x in c)
+
+    def rect(x, y, w, h, c):
+        pages[-1].append(f"{col(c)} rg {x} {y} {w} {h} re f")
+
+    def rule(x1, x2, y, c, wd=1):
+        pages[-1].append(f"{col(c)} RG {wd} w {x1} {y} m {x2} {y} l S")
+
+    def text(x, y, s, size=10, bold=False, c=(17, 17, 17), align="l"):
+        s = lat(s)
+        w = sum(widths.get(ch, .68 if ch.isupper() else .52) for ch in s) * size * (1.12 if bold else 1)
+        x = x - w if align == "r" else x - w / 2 if align == "c" else x
+        s = s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        pages[-1].append(f"BT /{'F2' if bold else 'F1'} {size} Tf {col(c)} rg {x:.1f} {y} Td ({s}) Tj ET")
+
+    W, G = (255, 255, 255), (107, 114, 128)
+    rect(0, 757, 595, 85, (19, 25, 33))
+    text(40, 790, "shopzon.in", 26, True, W); text(549, 792, "INVOICE", 16, True, W, "r")
+    text(40, 725, "Billed to / Ship to", 10, True); text(330, 725, "Invoice details", 10, True)
+    for i, s in enumerate([o["name"], o["addr"], f"{o['city']} - {o['pin']}"]):
+        text(40, 709 - 15 * i, s)
+    for i, s in enumerate([f"Invoice no: {o['id']}", f"Date: {o['date']}", f"Payment: {o['pay']}", "Status: Order confirmed"]):
+        text(330, 709 - 15 * i, s)
+    y = 625
+    rect(40, y - 7, 515, 24, (35, 47, 62))
+    for x, s, a in [(48, "#", "l"), (70, "Item", "l"), (395, "Qty", "c"), (474, "Unit price", "r"), (549, "Amount", "r")]:
+        text(x, y, s, 10, True, W, a)
     for i, (name, qty, price) in enumerate(o["lines"], 1):
-        pdf.set_fill_color(*((244, 244, 244) if i % 2 else (255, 255, 255)))
-        for (w, _, a), v in zip(cols, [i, t(name)[:52], qty, money(price), money(price * qty)]):
-            pdf.cell(w, 8, str(v), align=a, fill=True)
-        pdf.ln()
-    pdf.ln(4); pdf.set_font("Helvetica", "", 10)
+        y -= 24
+        if y < 110:
+            pages.append([]); y = 790
+        if i % 2:
+            rect(40, y - 7, 515, 24, (244, 244, 244))
+        text(48, y, i, 9.5); text(70, y, lat(name)[:50], 9.5); text(395, y, qty, 9.5, align="c")
+        text(474, y, money(price), 9.5, align="r"); text(549, y, money(price * qty), 9.5, align="r")
+    y -= 34
     for label, v in [("Subtotal", money(o["total"])), ("Delivery", "FREE")]:
-        pdf.cell(155, 6, label, align="R"); pdf.cell(35, 6, v, align="R"); pdf.ln()
-    pdf.set_font("Helvetica", "B", 12); pdf.set_draw_color(255, 153, 0); pdf.set_line_width(0.6)
-    pdf.cell(155, 10, "Total payable", align="R", border="T"); pdf.cell(35, 10, money(o["total"]), align="R", border="T"); pdf.ln(18)
-    pdf.set_font("Helvetica", "", 9); pdf.set_text_color(90, 90, 90)
-    pdf.multi_cell(0, 5, "All prices are in Indian Rupees (INR) and inclusive of taxes.\nThis is a demo invoice from a learning project and is not a legal tax document.\nThank you for shopping with Shopzon.", align="C")
-    return bytes(pdf.output())
+        text(474, y, label, align="r"); text(549, y, v, align="r"); y -= 18
+    rule(330, 555, y + 6, (255, 153, 0), 1.5)
+    y -= 12
+    text(474, y, "Total payable", 12, True, align="r"); text(549, y, money(o["total"]), 12, True, align="r")
+    for i, s in enumerate(["All prices are in Indian Rupees (INR) and inclusive of taxes.",
+                           "This is a demo invoice from a learning project and is not a legal tax document.",
+                           "Thank you for shopping with Shopzon."]):
+        text(297, y - 50 - 13 * i, s, 8.5, c=G, align="c")
+
+    out, offs = bytearray(b"%PDF-1.4\n"), []
+
+    def obj(body):
+        offs.append(len(out))
+        out.extend(f"{len(offs)} 0 obj\n".encode() + body + b"\nendobj\n")
+
+    n = len(pages)
+    obj(b"<< /Type /Catalog /Pages 2 0 R >>")
+    obj(f"<< /Type /Pages /Kids [{' '.join(f'{5 + 2 * i} 0 R' for i in range(n))}] /Count {n} >>".encode())
+    obj(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    obj(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+    for i, cmds in enumerate(pages):
+        obj(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> "
+            f"/Contents {6 + 2 * i} 0 R >>".encode())
+        data = "\n".join(cmds).encode("latin-1")
+        obj(f"<< /Length {len(data)} >>\nstream\n".encode() + data + b"\nendstream")
+    xref = len(out)
+    out.extend(f"xref\n0 {len(offs) + 1}\n0000000000 65535 f \n".encode())
+    for p in offs:
+        out.extend(f"{p:010d} 00000 n \n".encode())
+    out.extend(f"trailer\n<< /Size {len(offs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode())
+    return bytes(out)
 
 
 # ---------------- header ----------------
